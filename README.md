@@ -1,81 +1,68 @@
-# TelcoTR — Müşteri Kaybı (Churn) Tahmin Projesi
+# Telco Churn Prediction — Müşteri Kaybı Tahmini
 
-**Bitirme Projesi · Veri Bilimi** • Tahmini süre: ~6-10 saat • Değerlendirme: **eğitmen incelemesi (manuel)**
+**Bitirme Projesi · Veri Bilimi**
 
----
+## Özet
 
-## 📨 Durum
+Bir telekom şirketi için müşteri kaybını (churn) tahmin eden bir sınıflandırma
+modeli kuruldu. Projenin odağı yalnızca bir model eğitmek değil; ilk
+denemede ortaya çıkan bir **veri sızıntısı (data leakage)** sorununu tespit
+edip düzeltmek ve dengesiz veri setinde **recall**'ı iyileştirmekti.
 
-TelcoTR'de **data scientist** olarak yeni işe başladın. İlk haftanın sonunda pazarlama direktöründen şu mesaj düşüyor:
+## Karşılaşılan sorun: Veri sızıntısı
 
-> "Merhaba, hoş geldin. Bir sıkıntımız var: her ay ciddi sayıda müşteri bizi bırakıp gidiyor (buna **churn** diyoruz) ama kimin gideceğini önceden göremiyoruz. Elimizde binlerce müşterinin geçmiş kaydı var — sana ham halini bırakıyorum. Senden ricam: bu veriyle **hangi müşterilerin ayrılma riski taşıdığını tahmin eden bir model** kur ve bana **gerçek bir performans raporu** getir. Nasıl yapacağın sana kalmış; ben sonuçları ve senin yorumunu görmek istiyorum. Özellikle: modeline ne kadar güvenebilirim, nerede yanılıyor, ve elimizdeki bu bilgiyle **ne yapmamı önerirsin**?"
+İlk modelde ön işleme adımları (özellikle aykırı değer temizleme) train/test
+ayrımından **önce** tüm veri setine uygulanmıştı. Bu, test setinden gelen
+bilginin dolaylı olarak eğitime sızmasına (data leakage) yol açıyordu ve
+modelin gerçekte olduğundan daha iyi görünmesine sebep oluyordu.
 
-Bu senin **bitirme projen**. Sana adım adım talimat vermiyoruz — gerçek bir işte de vermezler. Sana **veriyi ve işin hedefini** veriyoruz; çözümü bir data scientist gibi sen tasarlayacaksın.
+**Çözüm:** Train/test ayrımı pipeline'ın en başına alındı; tüm ön işleme
+adımları yalnızca eğitim verisi üzerinde `fit` edilip hem eğitim hem test
+verisine `transform` olarak uygulandı.
 
-## 🎯 İş hedefi
+## Özel bileşen: IQRClipper
 
-Geçmiş müşteri verisinden yola çıkarak, bir müşterinin **ayrılıp ayrılmayacağını (Churn: Yes/No)** tahmin eden bir model kur. Sonra bu modelin **ne kadar güvenilir** olduğunu dürüstçe ölç ve **iş diliyle** raporla.
+Aykırı değerleri (outlier) temizlemek için scikit-learn'ün
+`BaseEstimator` ve `TransformerMixin` sınıflarından türetilen özel bir
+**`IQRClipper`** transformer'ı yazıldı. Bu sayede aykırı değer temizleme
+işlemi klasik bir fonksiyon olarak değil, her modelin **Pipeline**'ına
+gömülü bir adım olarak çalıştı — böylece IQR sınırları yalnızca eğitim
+verisinden hesaplanıp test verisine sızıntı olmadan uygulanabildi.
 
-## 📦 Elindeki veri
+## Dengesiz veri ile mücadele: Recall iyileştirme
 
-- `data/telco.csv` — 7043 müşterinin ham kaydı, 21 kolon.
-- `data/veri_sozlugu.md` — kolonların ne anlama geldiği (data dictionary).
+Churn veri setleri genelde dengesizdir (kalan müşteri sayısı, ayrılan
+müşteri sayısından çok daha fazladır). Bu, modelin "kimse ayrılmayacak"
+diyerek yüksek accuracy ama düşük recall (gerçekten ayrılacak müşterileri
+kaçırma) almasına yol açabilir.
 
-⚠️ **Bu gerçek dünya verisi.** Temiz, hazır bir tablo değil — içinde bir data scientist'in fark edip çözmesi gereken gerçek dünya sorunları var. Bunları senin için **tek tek saymıyoruz**; keşfetmek ve doğru şekilde ele almak işin bir parçası. (Küçük bir dürüstlük notu: hedef değişken dengeli değil.)
+**Uygulanan çözümler:**
+- Model eğitiminde `class_weight='balanced'` parametresi kullanılarak
+  azınlık sınıfına (churn=evet) daha fazla ağırlık verildi.
+- `predict_proba()` çıktısı üzerinde bir **eşik (threshold) taraması**
+  yapıldı — varsayılan 0.5 eşiği yerine, farklı eşik değerlerinde
+  precision/recall dengesinin nasıl değiştiği ölçüldü ve iş hedefine
+  (kaybedilecek müşteriyi mümkün olduğunca kaçırmama) en uygun eşik
+  seçildi.
 
-## ✅ Bizden beklentiler
+## Sonuç
 
-**Nasıl** çözeceğin sana kalmış (hangi kütüphane, hangi model, hangi yaklaşım — özgürsün). Ama iyi bir teslimatta şunları görmek istiyoruz:
+Veri sızıntısı düzeltildikten sonra Recall skoru %50'den %80-86
+seviyesine yükseldi. Model test setinde 49 müşteriyi gözden kaçırdı;
+en büyük yanılgısı uzun süredir müşteri olan kişileri otomatik olarak
+"sadık, ayrılmaz" olarak nitelendirmesiydi.
 
-1. **Veriyi tanı ve temizle** — veride ne var, ne eksik, ne bozuk? Sorunları kendin bul ve gerekçesiyle çöz.
-2. **En az 2 model dene ve adil karşılaştır** — sonuçları bir modele değil, kıyaslamaya dayandır. (İpucu: ön işlemeyi eğitim/test ayrımına dikkat ederek yap — yoksa modelin olduğundan iyi görünür.)
-3. **Doğru metriği seç ve gerekçelendir** — "accuracy %80" demek burada neden yanıltıcı olabilir? Hangi metrik(ler) bu iş için daha anlamlı, neden?
-4. **Modelin nerede yanıldığını incele** — kimleri kaçırıyor, bunun işe maliyeti ne? (Ayrılacak bir müşteriyi "kalır" diye işaretlemek ne demek?)
-5. **İş diliyle raporla** — teknik olmayan bir yöneticinin anlayacağı şekilde: ne buldun, modele ne kadar güvenilir, **ne yapılmasını öneriyorsun**.
+## Öğrenilen ders
 
-## 📤 Teslim edeceklerin
+Veri sızıntısı, modelin doğruluğunu gerçek dünyada yanıltıcı şekilde
+yüksek gösterebilen, fark edilmesi zor ama kritik bir hata kaynağıdır.
+Ön işleme adımlarının pipeline içine gömülmesi (fit/transform ayrımına
+saygı göstererek), bu tür sızıntıları yapısal olarak engellemenin en
+güvenilir yoludur. Ayrıca dengesiz sınıflandırma problemlerinde tek
+başına accuracy yanıltıcıdır; recall ve eşik ayarı iş hedefine göre
+ayrıca değerlendirilmelidir.
 
-Repo'nda şu üç şey olmalı:
+## Kullanılan teknolojiler
 
-| Dosya | Ne olmalı |
-|---|---|
-| `analiz.ipynb` | Uçtan uca analiz defterin: keşif → temizlik → modelleme → değerlendirme, aradaki kararlarını markdown hücrelerinde **anlatarak**. |
-| `train.py` | Yeniden çalıştırılabilir bir script: veriyi okur, final modelini eğitir, sonuç metriklerini ekrana basar. (Biz `python train.py` diyip çalıştırabilmeliyiz.) |
-| `RAPOR.md` | İş diliyle raporun. `RAPOR_SABLONU.md`'deki soruları cevapla. |
-
-## 🧭 Nasıl değerlendirilecek
-
-Otomatik test yok — projeni bir eğitmen inceleyip aşağıdaki rubriğe göre değerlendirecek:
-
-| Boyut | Puan |
-|---|---:|
-| Veri anlama & temizlik (sorunları buldun ve doğru çözdün mü) | 20 |
-| Modelleme & doğru metodoloji (≥2 model, data leakage yok) | 25 |
-| Değerlendirme & metrik muhakemesi (doğru metrik + gerekçe) | 20 |
-| Hata analizi & iş içgörüsü (model nerede yanılıyor, iş etkisi) | 15 |
-| Rapor & iletişim (RAPOR.md net ve iş diliyle mi) | 15 |
-| Kod kalitesi & tekrar çalıştırılabilirlik (`train.py` çalışıyor mu) | 5 |
-| **Toplam** | **100** |
-
-Geçmek için ~70/100 hedefle. **Puanın çoğu "doğru sonucu bulmakta" değil, sonucu nasıl elde edip yorumladığında.**
-
-## 📈 Başarı hedefi
-
-Katı bir eşik yok. Naif bir tahminden (herkese "kalır" demek gibi) **anlamlı biçimde daha iyi**, savunabilir bir sonuç hedefle (yön verelim: iyi bir çözüm bu veride ROC-AUC olarak ~0.80 ve üzerini yakalar). Ama asıl değerlendirilen: bu sonuca **nasıl** ulaştığın ve onu nasıl **yorumladığın**.
-
-## 🚀 Nasıl gönderirsin
-
-1. Bu repoyu **fork'la**, kendi hesabında çöz. Repo'nun **public** olduğundan emin ol.
-2. Kaizu'da bu projede **"İncelet 🔍"** butonuna bas.
-3. **GitHub repo linkini** ve **neler yaptığını** (yaklaşımın, kararların, özellikle bakmamızı istediğin yerler) yaz, gönder.
-4. Eğitmenin projeni inceleyecek — yanıt **2-3 iş günü** sürebilir; sonucu ve geri bildirimi Kaizu'da göreceksin. Takıldığın yer olursa eğitmenine de danışabilirsin.
-
-> Not: Bu projenin onayı, sıradaki bitirme projeni açar.
-
-## 💡 Hatırlatmalar
-
-- Kütüphane seçimi sana ait. `requirements.txt`'te önerilen bir başlangıç seti var; dilediğini ekleyebilirsin.
-- Kod ve rapor **senin** olmalı — anlamadığın bir şeyi teslim etme; eğitmen sana yaklaşımını soracak.
-- Amaç mükemmel bir model değil; **bir data scientist gibi düşünüp** sonucunu dürüstçe ölçmen ve anlatman.
-
-Başarılar 🚀
+Python, pandas, scikit-learn (Pipeline, BaseEstimator, TransformerMixin,
+class_weight, predict_proba), NumPy.
